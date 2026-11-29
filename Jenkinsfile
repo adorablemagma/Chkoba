@@ -3,7 +3,7 @@ pipeline {
     agent any
 
     environment {
-        DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\Docker\\Docker\\resources\\bin\\docker.exe'
+        DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
         IMAGE = 'chkobba'
     }
 
