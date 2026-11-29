@@ -1,8 +1,7 @@
-
 const url = process.env.APP_URL || "http://localhost:8091";
 
 async function smokeTest() {
-    console.log(`Testing CHKOBBA at ${url}`);
+    console.log('Testing CHKOBBA at ${url}');
 
     try {
         const response = await fetch(url, {
@@ -12,21 +11,21 @@ async function smokeTest() {
         const contentType = response.headers.get("content-type") || "";
 
         if (!response.ok) {
-            throw new Error(`HTTP status: ${response.status}`);
+            throw new Error(HTTP status: ${response.status});
         }
 
         if (!contentType.includes("text/html")) {
-            throw new Error(`Unexpected content type: ${contentType}`);
+            throw new Error(Unexpected content type: ${contentType});
         }
 
-        console.log(`HTTP status: ${response.status}`);
-        console.log(`Content-Type: ${contentType}`);
+        console.log(HTTP status: ${response.status});
+        console.log(Content-Type: ${contentType});
         console.log("SMOKE TEST: PASSED");
 
         process.exitCode = 0;
 
     } catch (error) {
-        console.error(`SMOKE TEST: FAILED - ${error.message}`);
+        console.error(SMOKE TEST: FAILED - ${error.message});
         process.exitCode = 1;
     }
 }
