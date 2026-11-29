@@ -1,6 +1,9 @@
 
+# Select the Node.js version at build time
+ARG NODE_VERSION=22
+
 # Stage 1: Build the React application
-FROM node:24-alpine AS build
+FROM node:${NODE_VERSION}-alpine AS build
 
 WORKDIR /app
 
