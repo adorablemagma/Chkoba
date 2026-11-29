@@ -1,0 +1,70 @@
+.game-history {
+  position: relative;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 2px solid #d5b27b;
+  color: #183b63;
+}
+
+.history-heading,
+.history-game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.history-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.history-heading p,
+.history-date,
+.history-summary {
+  margin: 4px 0 0;
+  color: #554e45;
+  font-size: 0.8rem;
+}
+
+.clear-history-button {
+  padding: 7px 10px;
+  border: 1px solid #8d2d24;
+  border-radius: 5px;
+  color: #8d2d24;
+  background: transparent;
+  cursor: pointer;
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.history-game {
+  padding: 12px;
+  border: 1px solid #b8a78e;
+  border-radius: 8px;
+  background: #fffaf0;
+}
+
+.history-game-header span {
+  color: #8d2d24;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.history-game details {
+  margin-top: 9px;
+  font-size: 0.82rem;
+}
+
+.move-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.move-list li {
+  margin-bottom: 4px;
+}
