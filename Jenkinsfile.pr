@@ -1,0 +1,66 @@
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Setup') {
+            steps {
+                bat 'node --version'
+                bat 'npm --version'
+                bat 'if not exist artifacts mkdir artifacts'
+                bat 'npm ci'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                bat 'npm run build'
+            }
+        }
+
+        stage('Run Docker') {
+            steps {
+                bat 'docker build -t chkobba:pr .'
+                bat 'docker run -d --name chkobba-pr -p 8092:80 chkobba:pr'
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                bat '''
+                    set "APP_URL=http://localhost:8092"
+                    node scripts/smoke-test.js > artifacts\\smoke-test-result.txt 2>&1
+                    set "RESULT=%ERRORLEVEL%"
+                    type artifacts\\smoke-test-result.txt
+                    exit /b %RESULT%
+                '''
+            }
+        }
+
+        stage('Archive Artifacts') {
+            steps {
+                bat '''
+                    echo PR pipeline completed > artifacts\\pipeline-report.txt
+                    echo Build: %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
+                '''
+                archiveArtifacts artifacts: 'artifacts/**, dist/**', fingerprint: true
+            }
+        }
+    }
+
+    post {
+        always {
+            bat 'docker rm -f chkobba-pr 2>NUL || exit /b 0'
+        }
+    }
+}
