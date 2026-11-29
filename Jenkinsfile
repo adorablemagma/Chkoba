@@ -3,7 +3,7 @@ pipeline {
     agent any
 
     environment {
-        DOCKER = 'CUserskhaddAppDataLocalProgramsDockerDesktopresourcesbindocker.exe'
+        DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\Docker\\Docker\\resources\\bin\\docker.exe'
         IMAGE = 'chkobba'
     }
 
@@ -24,7 +24,7 @@ pipeline {
 
         stage('2. Check Environment') {
             steps {
-                bat '%DOCKER% version'
+                bat '"%DOCKER%" version'
                 bat 'node --version'
                 bat 'npm --version'
             }
@@ -34,13 +34,13 @@ pipeline {
             parallel {
                 stage('Build Node 20') {
                     steps {
-                        bat '%DOCKER% build --build-arg NODE_VERSION=20 -t chkobbanode20-%BUILD_NUMBER% .'
+                        bat '"%DOCKER%" build --build-arg NODE_VERSION=20 -t %IMAGE%-node20-%BUILD_NUMBER% .'
                     }
                 }
 
                 stage('Build Node 22') {
                     steps {
-                        bat '%DOCKER% build --build-arg NODE_VERSION=22 -t chkobbanode22-%BUILD_NUMBER% .'
+                        bat '"%DOCKER%" build --build-arg NODE_VERSION=22 -t %IMAGE%-node22-%BUILD_NUMBER% .'
                     }
                 }
             }
@@ -48,18 +48,17 @@ pipeline {
 
         stage('4. Run Docker Container') {
             steps {
-                bat '%DOCKER% run -d --name chkobba-test -p 809180 chkobbanode22-%BUILD_NUMBER%'
+                bat '''
+                    "%DOCKER%" run -d --name chkobba-test -p 8091:80 %IMAGE%-node22-%BUILD_NUMBER%
+                '''
             }
         }
 
         stage('5. Smoke Tests') {
             steps {
                 bat '''
-                    set APP_URL=httplocalhost8091
-                    node scriptssmoke-test.js  artifactssmoke-test-result.txt 2&1
-                    set RESULT=%ERRORLEVEL%
-                    type artifactssmoke-test-result.txt
-                    exit b %RESULT%
+                    set "APP_URL=http://localhost:8091"
+                    node scripts\\smoke-test.js > artifacts\\smoke-test-result.txt 2>&1
                 '''
             }
         }
@@ -67,10 +66,11 @@ pipeline {
         stage('6. Archive Artifacts') {
             steps {
                 bat '''
-                    echo CHKOBBA Pipeline 3  artifactspipeline-report.txt
-                    echo Build %BUILD_NUMBER%  artifactspipeline-report.txt
+                    echo CHKOBBA Pipeline 3 > artifacts\\pipeline-report.txt
+                    echo Build %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
                 '''
-                archiveArtifacts artifacts 'artifacts', fingerprint true
+
+                archiveArtifacts artifacts: 'artifacts/**/*', fingerprint: true
             }
         }
 
@@ -78,24 +78,28 @@ pipeline {
             when {
                 buildingTag()
             }
+
             steps {
                 script {
-                    if (!(env.TAG_NAME ==~ ^vd+.d+.d+$)) {
+                    if (!(env.TAG_NAME ==~ /^v\d+\.\d+\.\d+$/)) {
                         error('Invalid release tag. Expected vX.Y.Z')
                     }
 
                     withCredentials([
                         usernamePassword(
-                            credentialsId 'dockerhub-creds',
-                            usernameVariable 'DOCKER_USER',
-                            passwordVariable 'DOCKER_TOKEN'
+                            credentialsId: 'dockerhub-creds',
+                            usernameVariable: 'DOCKER_USER',
+                            passwordVariable: 'DOCKER_TOKEN'
                         )
                     ]) {
                         bat '''
-                            echo %DOCKER_TOKEN%  %DOCKER% login -u %DOCKER_USER% --password-stdin
-                            %DOCKER% tag chkobbanode22-%BUILD_NUMBER% %DOCKER_USER%chkobba%TAG_NAME%
-                            %DOCKER% push %DOCKER_USER%chkobba%TAG_NAME%
-                            %DOCKER% logout
+                            echo %DOCKER_TOKEN% | "%DOCKER%" login -u %DOCKER_USER% --password-stdin
+
+                            "%DOCKER%" tag %IMAGE%-node22-%BUILD_NUMBER% %DOCKER_USER%/%IMAGE%:%TAG_NAME%
+
+                            "%DOCKER%" push %DOCKER_USER%/%IMAGE%:%TAG_NAME%
+
+                            "%DOCKER%" logout
                         '''
                     }
                 }
@@ -105,7 +109,10 @@ pipeline {
 
     post {
         always {
-            bat '%DOCKER% rm -f chkobba-test 2NUL  exit b 0'
+            bat '''
+                "%DOCKER%" rm -f chkobba-test 2>NUL
+                exit /b 0
+            '''
         }
 
         success {
