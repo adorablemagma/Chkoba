@@ -17,7 +17,6 @@ pipeline {
     environment {
         DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
         IMAGE = 'chkobba'
-        RUN_RELEASE = 'false'
         RELEASE_TAG = ''
     }
 
@@ -35,46 +34,40 @@ pipeline {
                     checkout scm
                     bat 'git fetch --force --tags origin'
 
-                    def manualTag = params.TAG_NAME?.trim()
-                    def selectedTag = ''
+                    def selectedTag = params.TAG_NAME?.trim()
 
-                    if (manualTag) {
-                        if (!(manualTag ==~ /^v\d+\.\d+\.\d+$/)) {
+                    if (selectedTag) {
+                        if (!(selectedTag ==~ /^v\d+\.\d+\.\d+$/)) {
                             error('Invalid tag. Expected format: vX.Y.Z')
                         }
 
-                        selectedTag = manualTag
                         echo "Manual release selected: ${selectedTag}"
 
                     } else {
-                        def tags = bat(
-                            script: '@git tag --list "v*"',
+                        def tagOutput = bat(
+                            script: '@git tag --list "v*" --sort=-v:refname',
                             returnStdout: true
-                        ).trim().readLines().findAll {
-                            it ==~ /^v\d+\.\d+\.\d+$/
+                        ).trim()
+
+                        selectedTag = ''
+
+                        for (String tag : tagOutput.readLines()) {
+                            if (tag ==~ /^v\d+\.\d+\.\d+$/) {
+                                selectedTag = tag
+                                break
+                            }
                         }
 
-                        if (tags.isEmpty()) {
+                        if (!selectedTag) {
                             echo 'No valid release tags found.'
-                            currentBuild.result = 'NOT_BUILT'
+                            currentBuild.description = 'No release'
                         } else {
-                            tags.sort { a, b ->
-                                def va = a.substring(1).split('\\.').collect { it as Integer }
-                                def vb = b.substring(1).split('\\.').collect { it as Integer }
-
-                                (va[0] <=> vb[0]) ?:
-                                (va[1] <=> vb[1]) ?:
-                                (va[2] <=> vb[2])
-                            }
-
-                            selectedTag = tags.last()
-
                             def previousTag = currentBuild.previousSuccessfulBuild?.description
-                            previousTag = previousTag?.replace('Release: ', '')
 
-                            if (selectedTag == previousTag) {
+                            if (previousTag == "Release: ${selectedTag}") {
                                 echo "No new release. ${selectedTag} was already built."
-                                currentBuild.result = 'NOT_BUILT'
+                                currentBuild.description = 'No new release'
+                                selectedTag = ''
                             } else {
                                 echo "New release detected: ${selectedTag}"
                             }
@@ -83,7 +76,7 @@ pipeline {
 
                     if (selectedTag) {
                         env.RELEASE_TAG = selectedTag
-                        env.RUN_RELEASE = 'true'
+                        currentBuild.description = "Release: ${selectedTag}"
                     }
                 }
             }
@@ -91,7 +84,7 @@ pipeline {
 
         stage('1. Checkout Versioned Tag') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
                 bat 'git checkout --force "refs/tags/%RELEASE_TAG%"'
@@ -102,7 +95,7 @@ pipeline {
 
         stage('2. Check Environment') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
                 bat '"%DOCKER%" version'
@@ -114,7 +107,7 @@ pipeline {
 
         stage('3. Parallel Builds') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             parallel {
                 stage('Build Node 20') {
@@ -133,7 +126,7 @@ pipeline {
 
         stage('4. Run Docker Container') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
                 bat '"%DOCKER%" run -d --name chkobba-test -p 8091:80 %IMAGE%-node22-%BUILD_NUMBER%'
@@ -142,7 +135,7 @@ pipeline {
 
         stage('5. Smoke Tests') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
                 bat '''
@@ -157,7 +150,7 @@ pipeline {
 
         stage('6. Archive Artifacts') {
             when {
-                expression { env.RUN_RELEASE == 'true' }
+                expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
                 bat '''
@@ -181,12 +174,7 @@ pipeline {
         }
 
         success {
-            script {
-                if (env.RUN_RELEASE == 'true') {
-                    currentBuild.description = "Release: ${env.RELEASE_TAG}"
-                    echo "CHKOBBA versioned Pipeline 3 completed successfully!"
-                }
-            }
+            echo 'CHKOBBA versioned Pipeline 3 completed successfully!'
         }
 
         failure {
