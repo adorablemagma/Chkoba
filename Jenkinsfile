@@ -2,6 +2,14 @@
 pipeline {
     agent any
 
+    parameters {
+        string(
+            name: 'TAG_NAME',
+            defaultValue: '',
+            description: 'Optional manual release tag (vX.Y.Z). Leave empty for automatic detection.'
+        )
+    }
+
     triggers {
         cron('H/5 * * * *')
     }
@@ -10,6 +18,7 @@ pipeline {
         DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
         IMAGE = 'chkobba'
         RUN_RELEASE = 'false'
+        RELEASE_TAG = ''
     }
 
     options {
@@ -27,53 +36,55 @@ pipeline {
                     bat 'git fetch --force --tags origin'
 
                     def manualTag = params.TAG_NAME?.trim()
-                    def selectedTag
+                    def selectedTag = ''
 
                     if (manualTag) {
-                        if (!(manualTag ==~ /^v\\d+\\.\\d+\\.\\d+$/)) {
+                        if (!(manualTag ==~ /^v\d+\.\d+\.\d+$/)) {
                             error('Invalid tag. Expected format: vX.Y.Z')
                         }
+
                         selectedTag = manualTag
                         echo "Manual release selected: ${selectedTag}"
+
                     } else {
                         def tags = bat(
                             script: '@git tag --list "v*"',
                             returnStdout: true
                         ).trim().readLines().findAll {
-                            it ==~ /^v\\d+\\.\\d+\\.\\d+$/
+                            it ==~ /^v\d+\.\d+\.\d+$/
                         }
 
                         if (tags.isEmpty()) {
                             echo 'No valid release tags found.'
                             currentBuild.result = 'NOT_BUILT'
-                            return
+                        } else {
+                            tags.sort { a, b ->
+                                def va = a.substring(1).split('\\.').collect { it as Integer }
+                                def vb = b.substring(1).split('\\.').collect { it as Integer }
+
+                                (va[0] <=> vb[0]) ?:
+                                (va[1] <=> vb[1]) ?:
+                                (va[2] <=> vb[2])
+                            }
+
+                            selectedTag = tags.last()
+
+                            def previousTag = currentBuild.previousSuccessfulBuild?.description
+                            previousTag = previousTag?.replace('Release: ', '')
+
+                            if (selectedTag == previousTag) {
+                                echo "No new release. ${selectedTag} was already built."
+                                currentBuild.result = 'NOT_BUILT'
+                            } else {
+                                echo "New release detected: ${selectedTag}"
+                            }
                         }
-
-                        tags.sort { a, b ->
-                            def va = a.substring(1).split('\\.').collect { it as Integer }
-                            def vb = b.substring(1).split('\\.').collect { it as Integer }
-
-                            (va[0] <=> vb[0]) ?:
-                            (va[1] <=> vb[1]) ?:
-                            (va[2] <=> vb[2])
-                        }
-
-                        selectedTag = tags.last()
-
-                        def previousTag = currentBuild.previousSuccessfulBuild
-                            ?.buildVariables?.get('TAG_NAME')
-
-                        if (selectedTag == previousTag) {
-                            echo "No new release. Latest tag ${selectedTag} was already built."
-                            currentBuild.result = 'NOT_BUILT'
-                            return
-                        }
-
-                        echo "New release detected: ${selectedTag}"
                     }
 
-                    env.RELEASE_TAG = selectedTag
-                    env.RUN_RELEASE = 'true'
+                    if (selectedTag) {
+                        env.RELEASE_TAG = selectedTag
+                        env.RUN_RELEASE = 'true'
+                    }
                 }
             }
         }
@@ -170,7 +181,12 @@ pipeline {
         }
 
         success {
-            echo 'CHKOBBA versioned Pipeline 3 completed successfully!'
+            script {
+                if (env.RUN_RELEASE == 'true') {
+                    currentBuild.description = "Release: ${env.RELEASE_TAG}"
+                    echo "CHKOBBA versioned Pipeline 3 completed successfully!"
+                }
+            }
         }
 
         failure {
