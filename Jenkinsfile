@@ -10,15 +10,28 @@ pipeline {
     options {
         timestamps()
         disableConcurrentBuilds()
+        skipDefaultCheckout(true)
     }
 
     stages {
 
-        stage('1. Checkout GitHub') {
+        stage('1. Checkout Versioned Tag') {
             steps {
+                script {
+                    if (!(params.TAG_NAME ==~ /^v\d+\.\d+\.\d+$/)) {
+                        error('Invalid tag. Expected format: vX.Y.Z')
+                    }
+                }
+
                 checkout scm
-                bat 'git status'
+
+                bat 'git fetch --force --tags origin'
+
+                bat 'git checkout --force "refs/tags/%TAG_NAME%"'
+
                 bat 'if not exist artifacts mkdir artifacts'
+
+                bat 'git rev-parse HEAD > artifacts\\source-commit.txt'
             }
         }
 
@@ -27,6 +40,7 @@ pipeline {
                 bat '"%DOCKER%" version'
                 bat 'node --version'
                 bat 'npm --version'
+                bat 'git status'
             }
         }
 
@@ -48,9 +62,7 @@ pipeline {
 
         stage('4. Run Docker Container') {
             steps {
-                bat '''
-                    "%DOCKER%" run -d --name chkobba-test -p 8091:80 %IMAGE%-node22-%BUILD_NUMBER%
-                '''
+                bat '"%DOCKER%" run -d --name chkobba-test -p 8091:80 %IMAGE%-node22-%BUILD_NUMBER%'
             }
         }
 
@@ -59,6 +71,9 @@ pipeline {
                 bat '''
                     set "APP_URL=http://localhost:8091"
                     node scripts\\smoke-test.js > artifacts\\smoke-test-result.txt 2>&1
+                    set "RESULT=%ERRORLEVEL%"
+                    type artifacts\\smoke-test-result.txt
+                    exit /b %RESULT%
                 '''
             }
         }
@@ -67,42 +82,12 @@ pipeline {
             steps {
                 bat '''
                     echo CHKOBBA Pipeline 3 > artifacts\\pipeline-report.txt
-                    echo Build %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
+                    echo Release tag: %TAG_NAME% >> artifacts\\pipeline-report.txt
+                    echo Build: %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
+                    git rev-parse HEAD >> artifacts\\pipeline-report.txt
                 '''
 
-                archiveArtifacts artifacts: 'artifacts/**/*', fingerprint: true
-            }
-        }
-
-        stage('7. Publish Versioned Docker Image') {
-            when {
-                buildingTag()
-            }
-
-            steps {
-                script {
-                    if (!(env.TAG_NAME ==~ /^v\d+\.\d+\.\d+$/)) {
-                        error('Invalid release tag. Expected vX.Y.Z')
-                    }
-
-                    withCredentials([
-                        usernamePassword(
-                            credentialsId: 'dockerhub-creds',
-                            usernameVariable: 'DOCKER_USER',
-                            passwordVariable: 'DOCKER_TOKEN'
-                        )
-                    ]) {
-                        bat '''
-                            echo %DOCKER_TOKEN% | "%DOCKER%" login -u %DOCKER_USER% --password-stdin
-
-                            "%DOCKER%" tag %IMAGE%-node22-%BUILD_NUMBER% %DOCKER_USER%/%IMAGE%:%TAG_NAME%
-
-                            "%DOCKER%" push %DOCKER_USER%/%IMAGE%:%TAG_NAME%
-
-                            "%DOCKER%" logout
-                        '''
-                    }
-                }
+                archiveArtifacts artifacts: 'artifacts/**, dist/**', fingerprint: true
             }
         }
     }
@@ -116,11 +101,11 @@ pipeline {
         }
 
         success {
-            echo 'CHKOBBA Pipeline 3 completed successfully!'
+            echo 'CHKOBBA versioned Pipeline 3 completed successfully!'
         }
 
         failure {
-            echo 'Pipeline failed. Check the Jenkins console output.'
+            echo 'Versioned pipeline failed. Check the Jenkins console output.'
         }
     }
 }
