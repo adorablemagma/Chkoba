@@ -1,0 +1,119 @@
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        IMAGE_NAME = 'chkobba:push-dev'
+        CONTAINER_NAME = 'chkobba-push-dev'
+        APP_URL = 'http://localhost:8093'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                echo 'Checking out the dev branch...'
+                checkout scm
+            }
+        }
+
+        stage('Setup') {
+            steps {
+                echo 'Checking Node.js and npm...'
+
+                bat 'node --version'
+                bat 'npm --version'
+
+                bat 'if not exist artifacts mkdir artifacts'
+
+                echo 'Installing dependencies...'
+                bat 'npm ci'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                echo 'Building the React application...'
+                bat 'npm run build'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                echo 'Building the Docker image...'
+                bat 'docker build -t %IMAGE_NAME% .'
+            }
+        }
+
+        stage('Docker Run') {
+            steps {
+                echo 'Starting the test container...'
+
+                bat 'docker rm -f %CONTAINER_NAME% 2>NUL || exit /b 0'
+
+                bat 'docker run -d --name %CONTAINER_NAME% -p 8093:80 %IMAGE_NAME%'
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                script {
+                    echo 'Testing the deployed application...'
+
+                    int smokeStatus = bat(
+                        returnStatus: true,
+                        script: '''
+                        node -e "const url=process.env.APP_URL; (async()=>{for(let i=0;i<10;i++){try{const r=await fetch(url,{signal:AbortSignal.timeout(3000)});const ct=r.headers.get('content-type')||'';if(!r.ok)throw new Error('HTTP status: '+r.status);if(!ct.includes('text/html'))throw new Error('Unexpected content type: '+ct);console.log('HTTP status: '+r.status);console.log('Content-Type: '+ct);console.log('PIPELINE 2 SMOKE TEST: PASSED');process.exit(0);}catch(e){if(i===9){console.error('PIPELINE 2 SMOKE TEST: FAILED - '+e.message);process.exit(1);}await new Promise(resolve=>setTimeout(resolve,1000));}}})();" > artifacts\\smoke-test-result.txt 2>&1
+                        '''
+                    )
+
+                    bat 'type artifacts\\smoke-test-result.txt'
+
+                    if (smokeStatus != 0) {
+                        error('Pipeline 2 smoke test failed.')
+                    }
+                }
+            }
+        }
+
+        stage('Archive Artifacts') {
+            steps {
+                echo 'Preparing pipeline report...'
+
+                writeFile(
+                    file: 'artifacts/pipeline-report.txt',
+                    text: "Pipeline 2 - Push to dev\nBuild Number: ${env.BUILD_NUMBER}\nResult: SUCCESS\n"
+                )
+            }
+        }
+    }
+
+    post {
+        always {
+            echo 'Cleaning up Docker container...'
+
+            bat 'docker rm -f %CONTAINER_NAME% 2>NUL || exit /b 0'
+
+            script {
+                if (!fileExists('artifacts')) {
+                    bat 'mkdir artifacts'
+                }
+
+                writeFile(
+                    file: 'artifacts/pipeline-report.txt',
+                    text: "Pipeline 2 - Push to dev\nBuild Number: ${env.BUILD_NUMBER}\nResult: ${currentBuild.currentResult}\n"
+                )
+            }
+
+            archiveArtifacts(
+                artifacts: 'artifacts/**, dist/**',
+                allowEmptyArchive: true
+            )
+        }
+    }
+}
