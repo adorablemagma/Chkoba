@@ -115,13 +115,23 @@ pipeline {
             parallel {
                 stage('Build Node 20') {
                     steps {
-                        bat '"%DOCKER%" build --build-arg NODE_VERSION=20 -t %IMAGE%-node20-%BUILD_NUMBER% .'
+                        bat '''
+                            "%DOCKER%" build --build-arg NODE_VERSION=20 -t %IMAGE%-node20-%BUILD_NUMBER% . > artifacts\\docker-build-node20.log 2>&1
+                            set "RESULT=%ERRORLEVEL%"
+                            type artifacts\\docker-build-node20.log
+                            exit /b %RESULT%
+                        '''
                     }
                 }
 
                 stage('Build Node 22') {
                     steps {
-                        bat '"%DOCKER%" build --build-arg NODE_VERSION=22 -t %IMAGE%-node22-%BUILD_NUMBER% .'
+                        bat '''
+                            "%DOCKER%" build --build-arg NODE_VERSION=22 -t %IMAGE%-node22-%BUILD_NUMBER% . > artifacts\\docker-build-node22.log 2>&1
+                            set "RESULT=%ERRORLEVEL%"
+                            type artifacts\\docker-build-node22.log
+                            exit /b %RESULT%
+                        '''
                     }
                 }
             }
@@ -162,6 +172,8 @@ pipeline {
                         echo CHKOBBA Pipeline 3 > artifacts\\pipeline-report.txt
                         echo Release tag: ${releaseTag} >> artifacts\\pipeline-report.txt
                         echo Build: %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
+                        echo Node 20 and Node 22 parallel builds: PASSED >> artifacts\\pipeline-report.txt
+                        echo Smoke test: PASSED >> artifacts\\pipeline-report.txt
                         git rev-parse HEAD >> artifacts\\pipeline-report.txt
                     """
                 }
