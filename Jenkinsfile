@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -16,7 +17,6 @@ pipeline {
     environment {
         DOCKER = 'C:\\Users\\khadd\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
         IMAGE = 'chkobba'
-        RELEASE_TAG = ''
     }
 
     options {
@@ -74,8 +74,8 @@ pipeline {
                     }
 
                     if (selectedTag) {
-                        env.RELEASE_TAG = selectedTag
                         currentBuild.description = "Release: ${selectedTag}"
+                        echo "Selected release: ${selectedTag}"
                     }
                 }
             }
@@ -86,7 +86,11 @@ pipeline {
                 expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
-                bat 'git checkout --force "refs/tags/%RELEASE_TAG%"'
+                script {
+                    def releaseTag = currentBuild.description.replaceFirst('^Release: ', '')
+                    bat "git checkout --force \"refs/tags/${releaseTag}\""
+                }
+
                 bat 'if not exist artifacts mkdir artifacts'
                 bat 'git rev-parse HEAD > artifacts\\source-commit.txt'
             }
@@ -152,12 +156,15 @@ pipeline {
                 expression { currentBuild.description?.startsWith('Release: ') }
             }
             steps {
-                bat '''
-                    echo CHKOBBA Pipeline 3 > artifacts\\pipeline-report.txt
-                    echo Release tag: %RELEASE_TAG% >> artifacts\\pipeline-report.txt
-                    echo Build: %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
-                    git rev-parse HEAD >> artifacts\\pipeline-report.txt
-                '''
+                script {
+                    def releaseTag = currentBuild.description.replaceFirst('^Release: ', '')
+                    bat """
+                        echo CHKOBBA Pipeline 3 > artifacts\\pipeline-report.txt
+                        echo Release tag: ${releaseTag} >> artifacts\\pipeline-report.txt
+                        echo Build: %BUILD_NUMBER% >> artifacts\\pipeline-report.txt
+                        git rev-parse HEAD >> artifacts\\pipeline-report.txt
+                    """
+                }
 
                 archiveArtifacts artifacts: 'artifacts/**, dist/**', fingerprint: true
             }
