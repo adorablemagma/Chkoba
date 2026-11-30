@@ -118,3 +118,5 @@ environment {
         }
     }
 }
+
+// Test automatic Poll SCM trigger
