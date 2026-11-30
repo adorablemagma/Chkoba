@@ -7,11 +7,12 @@ pipeline {
         disableConcurrentBuilds()
     }
 
-    environment {
-        IMAGE_NAME = 'chkobba:push-dev'
-        CONTAINER_NAME = 'chkobba-push-dev'
-        APP_URL = 'http://localhost:8093'
-    }
+environment {
+    PATH = "C:\\Users\\sondo\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+    IMAGE_NAME = 'chkobba:push-dev'
+    CONTAINER_NAME = 'chkobba-push-dev'
+    APP_URL = 'http://localhost:8093'
+}
 
     stages {
 
